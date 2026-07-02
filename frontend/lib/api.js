@@ -39,6 +39,8 @@ export const api = {
     request("/api/monitor/cancel", { method: "POST", body: { run_id: runId } }),
   monitorStatus: (runId) =>
     request(`/api/monitor/run-status?run_id=${encodeURIComponent(runId)}`),
+  monitorActiveRun: (tool) =>
+    request(`/api/monitor/active-run?tool=${encodeURIComponent(tool)}`),
   monitorResults: (tool) =>
     request("/api/monitor/results", { method: "POST", body: { tool } }),
   // returns a download URL for the Excel export (POST), handled via fetch+blob

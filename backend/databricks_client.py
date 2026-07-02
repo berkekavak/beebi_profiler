@@ -240,3 +240,16 @@ def get_run_status(run_id: int) -> dict:
         "state_message": state.state_message if state else None,
         "run_page_url": run.run_page_url,
     }
+
+
+def list_active_run(job_id: int):
+    """Return the most recent still-running run for a job, or None.
+
+    Lets the UI recover a job that was started earlier: Databricks is the source
+    of truth, so a page reload re-discovers a run that is still in progress
+    instead of relying on lost client-side state.
+    """
+    w = get_workspace_client()
+    for run in w.jobs.list_runs(job_id=job_id, active_only=True):
+        return get_run_status(int(run.run_id))
+    return None

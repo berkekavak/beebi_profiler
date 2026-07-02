@@ -69,6 +69,15 @@ def run_status(run_id: int):
     return _guard(lambda: dbx.get_run_status(run_id))
 
 
+@router.get("/monitor/active-run")
+def active_run(tool: str):
+    """Return the job's currently-running run (if any) so the UI can resume
+    tracking after a page reload. Returns {"run_id": null} when nothing runs."""
+    cfg = _tool(tool)
+    status = _guard(lambda: dbx.list_active_run(cfg["job_id"]))
+    return status or {"run_id": None}
+
+
 @router.post("/monitor/results")
 def results(req: ToolRequest):
     cfg = _tool(req.tool)

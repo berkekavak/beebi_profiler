@@ -60,6 +60,27 @@ export default function DemandForecasting() {
     }
   }, []);
 
+  // On mount, ask Databricks whether a run is already in progress (e.g. one
+  // started before the page was closed) and resume tracking it.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const s = await api.monitorActiveRun(TOOL);
+        if (!cancelled && s && s.run_id) {
+          loadedFor.current = null;
+          setRunId(s.run_id);
+          setStatus(s);
+        }
+      } catch (e) {
+        if (!cancelled) setError(e.message);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   // Poll run status every 5s while the run is active.
   useEffect(() => {
     if (!runId || !isActive(status)) return;
