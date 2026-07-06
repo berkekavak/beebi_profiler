@@ -253,3 +253,189 @@ def list_active_run(job_id: int):
     for run in w.jobs.list_runs(job_id=job_id, active_only=True):
         return get_run_status(int(run.run_id))
     return None
+
+
+# ---------- Dashboards (aggregated reads for the Dashboards page) ----------
+def _run_df(sql: str) -> pd.DataFrame:
+    """Execute a read-only SQL statement and return the result as a DataFrame."""
+    conn = get_sql_connection()
+    with conn.cursor() as cur:
+        cur.execute(sql)
+        return cur.fetchall_arrow().to_pandas()
+
+
+def table_last_updated(catalog: str, schema: str, table: str):
+    """Latest Delta-history entry for a table: {timestamp, operation} or None.
+
+    Uses ``DESCRIBE HISTORY`` so the UI can show when the forecast table was
+    last written. Returns None if the table has no Delta history (or the call
+    is not permitted).
+    """
+    fqn = f"`{catalog}`.`{schema}`.`{table}`"
+    try:
+        df = _run_df(f"DESCRIBE HISTORY {fqn} LIMIT 1")
+    except Exception:
+        return None
+    if df.empty:
+        return None
+    row = df.iloc[0]
+    return {
+        "timestamp": row.get("timestamp"),
+        "operation": row.get("operation"),
+    }
+
+
+def demand_dashboard(
+    catalog: str, schema: str, table: str, top_n: int = 15
+) -> dict:
+    """Server-side aggregations for the demand-forecasting dashboard.
+
+    Everything is computed on the SQL warehouse (GROUP BY) so only small,
+    chart-ready summaries cross the wire — never the full forecast table.
+    """
+    fqn = f"`{catalog}`.`{schema}`.`{table}`"
+    qty = "predicted_sold_qty"
+
+    kpi = _run_df(
+        f"""
+        SELECT
+          COUNT(*)                          AS row_count,
+          COUNT(DISTINCT group_article_id)  AS n_articles,
+          COUNT(DISTINCT store_pos)         AS n_stores,
+          COUNT(DISTINCT `date`)            AS n_days,
+          SUM({qty})                        AS total_qty,
+          MIN(`date`)                       AS min_date,
+          MAX(`date`)                       AS max_date
+        FROM {fqn}
+        """
+    )
+    k = kpi.iloc[0].to_dict() if not kpi.empty else {}
+    total_qty = k.get("total_qty")
+    n_days = k.get("n_days") or 0
+    avg_daily = (float(total_qty) / n_days) if (total_qty is not None and n_days) else None
+
+    timeseries = _run_df(
+        f"""
+        SELECT `date` AS date, SUM({qty}) AS total_qty
+        FROM {fqn}
+        GROUP BY `date`
+        ORDER BY `date`
+        """
+    )
+
+    top_articles = _run_df(
+        f"""
+        SELECT group_article_id, SUM({qty}) AS total_qty
+        FROM {fqn}
+        GROUP BY group_article_id
+        ORDER BY total_qty DESC
+        LIMIT {int(top_n)}
+        """
+    )
+
+    top_stores = _run_df(
+        f"""
+        SELECT store_pos, SUM({qty}) AS total_qty
+        FROM {fqn}
+        GROUP BY store_pos
+        ORDER BY total_qty DESC
+        LIMIT {int(top_n)}
+        """
+    )
+
+    article_options = _run_df(
+        f"""
+        SELECT
+          group_article_id,
+          SUM({qty}) AS total_qty
+        FROM {fqn}
+        GROUP BY group_article_id
+        ORDER BY total_qty DESC, group_article_id
+        """
+    )
+
+    store_options = _run_df(
+        f"""
+        SELECT
+          store_pos,
+          SUM({qty}) AS total_qty
+        FROM {fqn}
+        GROUP BY store_pos
+        ORDER BY total_qty DESC, store_pos
+        """
+    )
+
+    return {
+        "table": f"{catalog}.{schema}.{table}",
+        "last_updated": table_last_updated(catalog, schema, table),
+        "kpis": {
+            "row_count": k.get("row_count"),
+            "n_articles": k.get("n_articles"),
+            "n_stores": k.get("n_stores"),
+            "n_days": n_days,
+            "total_qty": total_qty,
+            "avg_daily": avg_daily,
+            "min_date": k.get("min_date"),
+            "max_date": k.get("max_date"),
+        },
+        "timeseries": timeseries.to_dict(orient="records"),
+        "top_articles": top_articles.to_dict(orient="records"),
+        "top_stores": top_stores.to_dict(orient="records"),
+        "article_options": article_options.to_dict(orient="records"),
+        "store_options": store_options.to_dict(orient="records"),
+    }
+
+
+def demand_store_articles(
+    catalog: str, schema: str, table: str, store_pos: str
+) -> list[dict]:
+    """Article options scoped to a selected store."""
+    store = str(store_pos).strip()
+    if not store:
+        return []
+    fqn = f"`{catalog}`.`{schema}`.`{table}`"
+    qty = "predicted_sold_qty"
+    quoted_store = "'" + store.replace("'", "''") + "'"
+    df = _run_df(
+        f"""
+        SELECT
+          CAST(group_article_id AS STRING) AS group_article_id,
+          SUM({qty}) AS total_qty
+        FROM {fqn}
+        WHERE CAST(store_pos AS STRING) = {quoted_store}
+        GROUP BY CAST(group_article_id AS STRING)
+        ORDER BY total_qty DESC, CAST(group_article_id AS STRING)
+        """
+    )
+    return df.to_dict(orient="records")
+
+
+def demand_article_series(
+    catalog: str, schema: str, table: str, articles: list[str], store_pos: str | None = None
+) -> list[dict]:
+    """Daily demand curves for one or more selected articles."""
+    article_list = [str(a).strip() for a in articles if str(a).strip()]
+    if not article_list:
+        return []
+    quoted_items = ["'" + a.replace("'", "''") + "'" for a in article_list]
+    quoted = ", ".join(quoted_items)
+    fqn = f"`{catalog}`.`{schema}`.`{table}`"
+    qty = "predicted_sold_qty"
+    store_filter = ""
+    if store_pos is not None and str(store_pos).strip():
+        quoted_store = "'" + str(store_pos).strip().replace("'", "''") + "'"
+        store_filter = f"AND CAST(store_pos AS STRING) = {quoted_store}"
+    df = _run_df(
+        f"""
+        SELECT
+          CAST(group_article_id AS STRING) AS group_article_id,
+          `date` AS date,
+          SUM({qty}) AS total_qty
+        FROM {fqn}
+        WHERE CAST(group_article_id AS STRING) IN ({quoted})
+          {store_filter}
+        GROUP BY CAST(group_article_id AS STRING), `date`
+        ORDER BY CAST(group_article_id AS STRING), `date`
+        """
+    )
+    return df.to_dict(orient="records")

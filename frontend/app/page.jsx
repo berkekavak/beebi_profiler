@@ -31,6 +31,13 @@ const TOOLS = [
     icon: "◷",
     ready: true,
   },
+  {
+    href: "/dashboards/",
+    title: "Dashboards",
+    desc: "Live insights from your model output tables — demand forecasting and more.",
+    icon: "▤",
+    ready: true,
+  },
 ];
 
 export default function Dashboard() {

@@ -43,6 +43,18 @@ export const api = {
     request(`/api/monitor/active-run?tool=${encodeURIComponent(tool)}`),
   monitorResults: (tool) =>
     request("/api/monitor/results", { method: "POST", body: { tool } }),
+  // Dashboards
+  dashboardDemand: () => request("/api/dashboards/demand"),
+  dashboardDemandStoreArticles: (storePos) =>
+    request(
+      `/api/dashboards/demand/store-articles?store_pos=${encodeURIComponent(storePos)}`
+    ),
+  dashboardDemandSeries: (articles) =>
+    request(
+      `/api/dashboards/demand/series?articles=${encodeURIComponent(
+        (articles?.articles || articles || []).join(",")
+      )}${articles?.storePos ? `&store_pos=${encodeURIComponent(articles.storePos)}` : ""}`
+    ),
   // returns a download URL for the Excel export (POST), handled via fetch+blob
   exportExcel: async (payload) => {
     const res = await fetch(BASE + "/api/export", {

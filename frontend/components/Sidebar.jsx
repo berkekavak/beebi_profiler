@@ -12,6 +12,7 @@ const NAV = [
   { href: "#", label: "Data Quality", icon: "✓", ready: false },
   { href: "#", label: "Feature Store", icon: "⬡", ready: false },
   { href: "/monitor/", label: "Model Monitor", icon: "◷", ready: true },
+  { href: "/dashboards/", label: "Dashboards", icon: "▤", ready: true },
 ];
 
 export default function Sidebar() {
