@@ -9,6 +9,7 @@ import Logo from "./Logo";
 const NAV = [
   { href: "/", label: "Dashboard", icon: "◆", ready: true },
   { href: "/profiler/", label: "Data Profiler", icon: "📊", ready: true },
+  { href: "/upload/", label: "Data Upload", icon: "⬆", ready: true },
   { href: "#", label: "Data Quality", icon: "✓", ready: false },
   { href: "#", label: "Feature Store", icon: "⬡", ready: false },
   { href: "/monitor/", label: "Model Monitor", icon: "◷", ready: true },

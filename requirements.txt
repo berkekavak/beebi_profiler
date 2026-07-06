@@ -9,6 +9,8 @@ openpyxl>=3.1
 fastapi>=0.110
 uvicorn[standard]>=0.27
 pydantic>=2.5
+# multipart parser for file uploads (Data Upload → Unity Catalog volume)
+python-multipart>=0.0.9
 
 # --- Databricks access ---
 databricks-sql-connector>=3.0

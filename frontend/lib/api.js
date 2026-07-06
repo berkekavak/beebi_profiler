@@ -55,6 +55,24 @@ export const api = {
         (articles?.articles || articles || []).join(",")
       )}${articles?.storePos ? `&store_pos=${encodeURIComponent(articles.storePos)}` : ""}`
     ),
+  // Data Upload (Unity Catalog volume)
+  uploadedFiles: () => request("/api/uploads/files"),
+  uploadFiles: async (fileList) => {
+    const form = new FormData();
+    Array.from(fileList).forEach((f) => form.append("files", f));
+    const res = await fetch(BASE + "/api/uploads", { method: "POST", body: form });
+    if (!res.ok) {
+      let detail = res.statusText;
+      try {
+        const j = await res.json();
+        detail = j.detail || detail;
+      } catch (_) {}
+      throw new Error(detail);
+    }
+    return res.json();
+  },
+  deleteUploadedFile: (name) =>
+    request(`/api/uploads/files/${encodeURIComponent(name)}`, { method: "DELETE" }),
   // returns a download URL for the Excel export (POST), handled via fetch+blob
   exportExcel: async (payload) => {
     const res = await fetch(BASE + "/api/export", {

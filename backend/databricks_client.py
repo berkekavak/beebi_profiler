@@ -8,6 +8,7 @@ stateless REST backend.
 
 from __future__ import annotations
 
+import io
 import os
 import threading
 import time
@@ -439,3 +440,55 @@ def demand_article_series(
         """
     )
     return df.to_dict(orient="records")
+
+
+# ---------- Unity Catalog Volume (Data Upload) ----------
+# Files are stored in the managed volume workspace.default.data_upload, which is
+# mounted in the filesystem under this path.
+DATA_UPLOAD_VOLUME = "workspace.default.data_upload"
+DATA_UPLOAD_PATH = "/Volumes/workspace/default/data_upload"
+
+
+def list_volume_files() -> list[dict]:
+    """List the files currently in the data_upload volume (non-recursive).
+
+    Returns a list of {name, path, size, is_directory, last_modified} dicts.
+    """
+    w = get_workspace_client()
+    entries = []
+    for e in w.files.list_directory_contents(DATA_UPLOAD_PATH):
+        entries.append(
+            {
+                "name": e.path.rsplit("/", 1)[-1] if e.path else None,
+                "path": e.path,
+                "size": e.file_size,
+                "is_directory": bool(e.is_directory),
+                "last_modified": e.last_modified,
+            }
+        )
+    entries.sort(key=lambda x: (x["is_directory"], (x["name"] or "").lower()))
+    return entries
+
+
+def upload_to_volume(filename: str, content: bytes, overwrite: bool = True) -> dict:
+    """Upload raw bytes to ``<data_upload volume>/<filename>``.
+
+    The filename is sanitized to its basename so a client can't write outside
+    the target volume via a crafted path.
+    """
+    safe_name = str(filename).replace("\\", "/").rsplit("/", 1)[-1].strip()
+    if not safe_name or safe_name in (".", ".."):
+        raise ValueError("Invalid file name.")
+    dest = f"{DATA_UPLOAD_PATH}/{safe_name}"
+    w = get_workspace_client()
+    w.files.upload(dest, io.BytesIO(content), overwrite=overwrite)
+    return {"name": safe_name, "path": dest, "size": len(content)}
+
+
+def delete_volume_file(filename: str) -> None:
+    """Delete a single file from the data_upload volume by name."""
+    safe_name = str(filename).replace("\\", "/").rsplit("/", 1)[-1].strip()
+    if not safe_name or safe_name in (".", ".."):
+        raise ValueError("Invalid file name.")
+    w = get_workspace_client()
+    w.files.delete(f"{DATA_UPLOAD_PATH}/{safe_name}")
