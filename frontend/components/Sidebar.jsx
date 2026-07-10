@@ -7,11 +7,9 @@ import Logo from "./Logo";
 // The product is a suite — the profiler is tool #1. New tools slot in here as
 // their own nav entries (and their own backend router + frontend route).
 const NAV = [
-  { href: "/", label: "Dashboard", icon: "◆", ready: true },
+  { href: "/", label: "Home", icon: "◆", ready: true },
   { href: "/profiler/", label: "Data Profiler", icon: "📊", ready: true },
   { href: "/upload/", label: "Data Upload", icon: "⬆", ready: true },
-  { href: "#", label: "Data Quality", icon: "✓", ready: false },
-  { href: "#", label: "Feature Store", icon: "⬡", ready: false },
   { href: "/monitor/", label: "Model Monitor", icon: "◷", ready: true },
   { href: "/dashboards/", label: "Dashboards", icon: "▤", ready: true },
 ];

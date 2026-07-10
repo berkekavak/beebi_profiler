@@ -22,6 +22,11 @@ TOOLS: dict[str, dict] = {
         "table": "workspace.demand_pred_outputs.demand_outputs_postprocessed",
         "limit": 1000,
     },
+    "price_elasticity": {
+        "job_id": 987166968405277,
+        "table": "workspace.default.m5_pe_pe_price_elasticity_engine_output_dev",
+        "limit": 1000,
+    },
 }
 
 
