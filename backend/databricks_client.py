@@ -492,3 +492,118 @@ def delete_volume_file(filename: str) -> None:
         raise ValueError("Invalid file name.")
     w = get_workspace_client()
     w.files.delete(f"{DATA_UPLOAD_PATH}/{safe_name}")
+
+
+# ---------- PE / MDO pipeline volume and job helpers ----------
+
+PE_MDO_UPLOAD_PATH = "/Volumes/workspace/default/pemdo_ui_uploads"
+PE_JOB_ID = 987166968405277
+MDO_JOB_ID = 754415129141382
+
+
+def upload_to_pe_mdo_volume(session_id: str, filename: str, content: bytes) -> dict:
+    """Upload a CSV/Excel file into the PE-MDO input volume under a session subdirectory.
+
+    The session_id (a UUID) isolates each run so concurrent users don't collide.
+    """
+    safe_name = str(filename).replace("\\", "/").rsplit("/", 1)[-1].strip()
+    if not safe_name or safe_name in (".", ".."):
+        raise ValueError("Invalid file name.")
+    dest = f"{PE_MDO_UPLOAD_PATH}/{session_id}/{safe_name}"
+    w = get_workspace_client()
+    w.files.upload(dest, io.BytesIO(content), overwrite=True)
+    return {"name": safe_name, "path": dest, "size": len(content), "session_id": session_id}
+
+
+def run_pe_job(job_params: dict) -> int:
+    """Trigger the PE end-to-end pipeline and return the run_id (does not block).
+
+    All values in job_params are coerced to str as the Databricks Jobs API
+    requires string-typed job parameters.
+    """
+    w = get_workspace_client()
+    str_params = {k: str(v) for k, v in job_params.items()}
+    result = w.jobs.run_now(job_id=PE_JOB_ID, job_parameters=str_params)
+    return int(result.run_id)
+
+
+def run_mdo_job(job_params: dict) -> int:
+    """Trigger the MDO end-to-end pipeline and return the run_id (does not block)."""
+    w = get_workspace_client()
+    str_params = {k: str(v) for k, v in job_params.items()}
+    result = w.jobs.run_now(job_id=MDO_JOB_ID, job_parameters=str_params)
+    return int(result.run_id)
+
+
+def get_run_status_with_tasks(run_id: int) -> dict:
+    """Return job run status including per-task breakdown for the step progress UI."""
+    w = get_workspace_client()
+    run = w.jobs.get_run(run_id=run_id)
+    state = run.state
+    life = state.life_cycle_state.value if state and state.life_cycle_state else None
+    result = state.result_state.value if state and state.result_state else None
+
+    tasks = []
+    for task in (run.tasks or []):
+        t_state = task.state
+        t_life = (
+            t_state.life_cycle_state.value
+            if t_state and t_state.life_cycle_state
+            else None
+        )
+        t_result = (
+            t_state.result_state.value
+            if t_state and t_state.result_state
+            else None
+        )
+        tasks.append(
+            {
+                "task_key": task.task_key,
+                "life_cycle_state": t_life,
+                "result_state": t_result,
+                "state_message": t_state.state_message if t_state else None,
+            }
+        )
+
+    return {
+        "run_id": int(run_id),
+        "life_cycle_state": life,
+        "result_state": result,
+        "state_message": state.state_message if state else None,
+        "run_page_url": run.run_page_url,
+        "tasks": tasks,
+    }
+
+
+def get_mdo_recommendations(
+    output_schema: str,
+    table_prefix: str,
+    limit: int = 5000,
+    offset: int = 0,
+) -> dict:
+    """Query the MDO final recommendation and quality summary tables.
+
+    Returns a dict with ``recommendations`` (list of row dicts) and
+    ``quality_summary`` (single dict or None).
+    """
+    rec_fqn = f"{output_schema}.{table_prefix}_mdo_phase1_final_recommendation"
+    qs_fqn = f"{output_schema}.{table_prefix}_mdo_phase1_quality_summary"
+
+    rec_df = _run_df(
+        f"SELECT * FROM {rec_fqn} ORDER BY pe_article, pe_store_group, date"
+        f" LIMIT {int(limit)} OFFSET {int(offset)}"
+    )
+
+    try:
+        qs_df = _run_df(f"SELECT * FROM {qs_fqn} ORDER BY created_timestamp DESC LIMIT 1")
+        quality_summary = qs_df.iloc[0].to_dict() if not qs_df.empty else None
+    except Exception:
+        quality_summary = None
+
+    return {
+        "recommendations": rec_df.to_dict(orient="records"),
+        "quality_summary": quality_summary,
+        "total_count": len(rec_df),
+        "limit": limit,
+        "offset": offset,
+    }

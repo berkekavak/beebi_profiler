@@ -16,7 +16,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from .routers import catalog, dashboards, monitor, profiler, uploads
+from .routers import catalog, dashboards, mdo, monitor, profiler, uploads
 
 app = FastAPI(title="BeeBI Data Profiler", version="2.0.0")
 
@@ -34,6 +34,7 @@ app.include_router(profiler.router, prefix="/api")
 app.include_router(monitor.router, prefix="/api")
 app.include_router(dashboards.router, prefix="/api")
 app.include_router(uploads.router, prefix="/api")
+app.include_router(mdo.router, prefix="/api")
 
 
 @app.get("/api/health")
