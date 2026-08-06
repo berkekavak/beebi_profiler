@@ -3,12 +3,12 @@
 import { useState } from "react";
 import DemandForecasting from "@/components/monitor/DemandForecasting";
 import PriceElasticity from "@/components/monitor/PriceElasticity";
-import ComingSoon from "@/components/monitor/ComingSoon";
+import MdoWizard from "@/components/monitor/MdoWizard";
 
 const TABS = [
   { id: "demand", label: "Demand Forecasting", ready: true },
   { id: "elasticity", label: "Price Elasticity", ready: true },
-  { id: "mdo", label: "MDO", ready: false },
+  { id: "mdo", label: "MDO", ready: true },
 ];
 
 export default function MonitorPage() {
@@ -49,12 +49,7 @@ export default function MonitorPage() {
 
       {tab === "demand" && <DemandForecasting />}
       {tab === "elasticity" && <PriceElasticity />}
-      {tab === "mdo" && (
-        <ComingSoon
-          title="MDO"
-          desc="Marketing & demand optimization monitoring. Coming soon."
-        />
-      )}
+      {tab === "mdo" && <MdoWizard />}
     </div>
   );
 }

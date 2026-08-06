@@ -83,6 +83,31 @@ export const api = {
     if (!res.ok) throw new Error("Export failed");
     return res.blob();
   },
+  // PE + MDO pipeline
+  mdoUpload: async (file) => {
+    const form = new FormData();
+    form.append("file", file);
+    const res = await fetch(BASE + "/api/mdo/upload", { method: "POST", body: form });
+    if (!res.ok) {
+      let detail = res.statusText;
+      try { const j = await res.json(); detail = j.detail || detail; } catch (_) {}
+      throw new Error(detail);
+    }
+    return res.json();
+  },
+  peRun: (payload) => request("/api/pe/run", { method: "POST", body: payload }),
+  peStatus: (runId) => request(`/api/pe/status/${encodeURIComponent(runId)}`),
+  mdoRun: (payload) => request("/api/mdo/run", { method: "POST", body: payload }),
+  mdoStatus: (runId) => request(`/api/mdo/status/${encodeURIComponent(runId)}`),
+  mdoRecommendations: (params) => {
+    const q = new URLSearchParams({
+      output_schema: params.output_schema || "workspace.default",
+      table_prefix: params.table_prefix || "beebi_ui_current",
+      limit: params.limit || 5000,
+      offset: params.offset || 0,
+    });
+    return request(`/api/mdo/recommendations?${q}`);
+  },
 };
 
 export function downloadBlob(blob, filename) {
